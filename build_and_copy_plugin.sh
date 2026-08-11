@@ -1,15 +1,18 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
+set -euo pipefail
+
+if [[ ! -f .env ]]; then
+  echo "Error: .env is missing. Copy .env.example and configure a disposable target vault." >&2
+  exit 1
+fi
 source ./.env
 
-# Exit immediately if a command exits with a non-zero status.
-set -e
-
-if [ "$1" = "prod" ]; then
-  TARGET_DIR="$TARGET_VAULT_DIR"
+if [ "${1:-}" = "prod" ]; then
+  TARGET_DIR="${TARGET_VAULT_DIR:-}"
   echo ">>> Building for PROD vault"
 else
-  TARGET_DIR="$TARGET_TEST_VAULT_DIR"
+  TARGET_DIR="${TARGET_TEST_VAULT_DIR:-}"
   echo ">>> Building for TEST vault"
 fi
 
@@ -18,37 +21,29 @@ if [ -z "$TARGET_DIR" ]; then
     exit 1
 fi
 
-# Define plugin source and build directories
 PLUGIN_DIR="."
-BUILD_DIR="$PLUGIN_DIR/build"
+RELEASE_DIR="$PLUGIN_DIR/.release/strudel-repl"
 
 echo "--- Building Strudel Obsidian Plugin ---"
 
-# Install dependencies if node_modules doesn't exist
 if [ ! -d "node_modules" ]; then
-  echo "Node modules not found. Installing dependencies..."
-  npm install
+  echo "Error: dependencies are missing. Run 'npm ci --ignore-scripts' explicitly." >&2
+  exit 1
 fi
 
-# Run the build script
-echo "Running build..."
-npm run build
+echo "Running verified package build..."
+npm run package
 
 echo "--- Copying Plugin Files to Test Vault ---"
 
-# Create target directory in test vault if it doesn't exist
 mkdir -p "$TARGET_DIR"
 echo "Ensured target directory exists: $TARGET_DIR"
 
-# Copy built files
-cp -X "$BUILD_DIR/main.js" "$TARGET_DIR/main.js"
-echo "Copied main.js"
-
-cp -X "$BUILD_DIR/styles.css" "$TARGET_DIR/styles.css"
-echo "Copied styles.css"
-
-cp -X "$PLUGIN_DIR/manifest.json" "$TARGET_DIR/manifest.json"
-echo "Copied manifest.json"
+for artifact in main.js manifest.json styles.css; do
+  cp "$RELEASE_DIR/$artifact" "$TARGET_DIR/$artifact"
+  cmp "$RELEASE_DIR/$artifact" "$TARGET_DIR/$artifact"
+  echo "Copied and verified $artifact"
+done
 
 echo "--- Plugin Build and Copy Complete ---"
 echo "Plugin files are ready in: $TARGET_DIR"

@@ -16,3 +16,7 @@ export const getAudioContext = () => {
 export function getAudioContextCurrentTime() {
   return getAudioContext().currentTime
 }
+
+export const resumeAudioContextIfInitialized = () => audioContext?.resume()
+
+export const suspendAudioContextIfInitialized = () => audioContext?.suspend()

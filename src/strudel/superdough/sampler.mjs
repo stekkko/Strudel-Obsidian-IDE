@@ -1,5 +1,5 @@
 import { getCommonSampleInfo } from './util.mjs'
-import { registerSound, registerWaveTable } from './index.mjs'
+import { isSoundGenerationCurrent, registerSound, registerWaveTable } from './index.mjs'
 import { getAudioContext } from './audioContext.mjs'
 import { getADSRValues, getParamADSR, getPitchEnvelope, getVibratoOscillator } from './helpers.mjs'
 import { logger } from './logger.mjs'
@@ -310,7 +310,7 @@ export const samples = async (sampleMap, baseUrl = sampleMap._base || '', option
 
 const cutGroups = []
 
-export async function onTriggerSample(t, value, onended, bank, resolveUrl) {
+export async function onTriggerSample(t, value, onended, bank, resolveUrl, soundGeneration) {
   let {
     s,
     nudge = 0, // TODO: is this in seconds?
@@ -342,6 +342,11 @@ export async function onTriggerSample(t, value, onended, bank, resolveUrl) {
     bank,
     resolveUrl
   )
+
+  if (!isSoundGenerationCurrent(soundGeneration)) {
+    bufferSource?.disconnect?.()
+    return
+  }
 
   // asny stuff above took too long?
   if (ac.currentTime > t) {
@@ -404,11 +409,16 @@ export async function onTriggerSample(t, value, onended, bank, resolveUrl) {
 }
 
 function registerSample(key, bank, params) {
-  registerSound(key, (t, hapValue, onended) => onTriggerSample(t, hapValue, onended, bank), {
-    type: 'sample',
-    samples: bank,
-    ...params,
-  })
+  registerSound(
+    key,
+    (t, hapValue, onended, _cps, soundGeneration) =>
+      onTriggerSample(t, hapValue, onended, bank, undefined, soundGeneration),
+    {
+      type: 'sample',
+      samples: bank,
+      ...params,
+    }
+  )
 }
 
 export function registerSampleSource(key, bank, params) {

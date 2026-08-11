@@ -1,4 +1,3 @@
-import { NeoCyclist } from './neocyclist.mjs'
 import { Cyclist } from './cyclist.mjs'
 import { evaluate as _evaluate } from './evaluate.mjs'
 import { errorLogger, logger } from './logger.mjs'
@@ -58,11 +57,9 @@ export function repl({
     beforeStart,
   }
 
-  // NeoCyclist uses a shared worker to communicate between instances, which is not supported on mobile chrome
-  const scheduler =
-    sync && typeof SharedWorker != 'undefined'
-      ? new NeoCyclist(schedulerOptions)
-      : new Cyclist(schedulerOptions)
+  // Obsidian uses one local scheduler. The SharedWorker clock is intentionally omitted so the
+  // plugin remains a self-contained three-file artifact on desktop and mobile.
+  const scheduler = new Cyclist(schedulerOptions)
   let pPatterns = {}
   let anonymousIndex = 0
   let allTransform
@@ -235,9 +232,9 @@ export function repl({
       }
 
       if (!isPattern(pattern)) {
-        const message = `got "${typeof evaluated}" instead of pattern`
+        const message = `got "${typeof pattern}" instead of pattern`
         throw new Error(
-          message + (typeof evaluated === 'function' ? ', did you forget to call a function?' : '.')
+          message + (typeof pattern === 'function' ? ', did you forget to call a function?' : '.')
         )
       }
       logger(`[eval] code updated`)

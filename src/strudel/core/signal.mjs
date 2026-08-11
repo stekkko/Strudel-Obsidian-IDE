@@ -173,12 +173,27 @@ export const time = signal(id)
  */
 let _mouseY = 0,
   _mouseX = 0
-if (typeof window !== 'undefined') {
-  //document.onmousemove = (e) => {
-  document.addEventListener('mousemove', (e) => {
-    _mouseY = e.clientY / document.body.clientHeight
-    _mouseX = e.clientX / document.body.clientWidth
-  })
+
+let mouseDocument
+const handleMouseMove = (event) => {
+  const width = mouseDocument?.body?.clientWidth || 1
+  const height = mouseDocument?.body?.clientHeight || 1
+  _mouseY = event.clientY / height
+  _mouseX = event.clientX / width
+}
+
+export function installMouseSignalListener(targetDocument = globalThis.document) {
+  if (!targetDocument || mouseDocument === targetDocument) return
+  disposeMouseSignalListener()
+  mouseDocument = targetDocument
+  mouseDocument.addEventListener('mousemove', handleMouseMove)
+}
+
+export function disposeMouseSignalListener() {
+  mouseDocument?.removeEventListener('mousemove', handleMouseMove)
+  mouseDocument = undefined
+  _mouseX = 0
+  _mouseY = 0
 }
 
 export const mousey = signal(() => _mouseY)

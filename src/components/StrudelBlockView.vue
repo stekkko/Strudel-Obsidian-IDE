@@ -3,11 +3,22 @@
     <div class="strudel-block__header">
       <ObsidianIcon
         :icon="isCurrentBlockPlaying ? 'circle-stop' : 'play'"
+        :label="isCurrentBlockPlaying ? 'Stop Strudel block' : 'Play Strudel block'"
         @click="isCurrentBlockPlaying ? stop() : play()"
       />
-      <ObsidianIcon v-if="isCurrentBlockPlaying" icon="refresh-ccw" @click="play()" />
+      <ObsidianIcon
+        v-if="isCurrentBlockPlaying"
+        icon="refresh-ccw"
+        label="Reload Strudel block"
+        @click="play()"
+      />
     </div>
-    <canvas v-show="isCurrentBlockPlaying" ref="canvas"></canvas>
+    <canvas
+      v-show="isCurrentBlockPlaying"
+      ref="canvas"
+      role="img"
+      aria-label="Live Strudel piano-roll visualization"
+    ></canvas>
   </div>
 </template>
 
@@ -30,7 +41,7 @@ const isCurrentBlockPlaying = computed(() => {
 const canvas = ref<HTMLCanvasElement | null>(null)
 
 const play = () => {
-  GlobalStore.getInstance().play(props.strudelBlock)
+  void GlobalStore.getInstance().play(props.strudelBlock)
 }
 
 const stop = () => {

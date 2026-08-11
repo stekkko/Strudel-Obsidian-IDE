@@ -84,14 +84,25 @@ export function transpiler(input, options = {}) {
         return this.replace(miniWithLocation(value, node))
       }
       if (isSliderFunction(node)) {
+        const [valueNode, minNode, maxNode, stepNode] = node.arguments
+        const value = staticNumericValue(valueNode)
+        const min = minNode === undefined ? 0 : staticNumericValue(minNode)
+        const max = maxNode === undefined ? 1 : staticNumericValue(maxNode)
+        const step = stepNode === undefined ? undefined : staticNumericValue(stepNode)
+        const hasStaticRange =
+          value !== undefined &&
+          min !== undefined &&
+          max !== undefined &&
+          (stepNode === undefined || step !== undefined)
         emitWidgets &&
+          hasStaticRange &&
           widgets.push({
-            from: node.arguments[0].start,
-            to: node.arguments[0].end,
-            value: node.arguments[0].raw, // don't use value!
-            min: node.arguments[1]?.value ?? 0,
-            max: node.arguments[2]?.value ?? 1,
-            step: node.arguments[3]?.value,
+            from: valueNode.start,
+            to: valueNode.end,
+            value: input.slice(valueNode.start, valueNode.end),
+            min,
+            max,
+            step,
             type: 'slider',
           })
         return this.replace(sliderWithLocation(node))
@@ -193,12 +204,25 @@ function isSliderFunction(node) {
   return node.type === 'CallExpression' && node.callee.name === 'slider'
 }
 
+function staticNumericValue(node) {
+  if (node?.type === 'Literal' && typeof node.value === 'number') return node.value
+  if (
+    node?.type === 'UnaryExpression' &&
+    (node.operator === '+' || node.operator === '-') &&
+    node.argument?.type === 'Literal' &&
+    typeof node.argument.value === 'number'
+  ) {
+    return node.operator === '-' ? -node.argument.value : node.argument.value
+  }
+  return undefined
+}
+
 function isWidgetMethod(node) {
   return node.type === 'CallExpression' && widgetMethods.includes(node.callee.property?.name)
 }
 
 function sliderWithLocation(node) {
-  const id = 'slider_' + node.arguments[0].start // use loc of first arg for id
+  const id = 'slider_' + (node.arguments[0]?.start ?? node.start) // use loc of first arg for id
   // add loc as identifier to first argument
   // the sliderWithID function is assumed to be sliderWithID(id, value, min?, max?)
   node.arguments.unshift({

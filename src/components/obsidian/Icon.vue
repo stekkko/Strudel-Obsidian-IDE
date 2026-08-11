@@ -1,6 +1,8 @@
 <template>
-  <div
+  <button
+    type="button"
     class="strudel-obsidian-icon"
+    :aria-label="label || textLeft || textRight || icon"
     :class="{
       'strudel-obsidian-icon_with-bg': withBg,
       'strudel-obsidian-icon_no-hover': noHover,
@@ -10,7 +12,7 @@
     <div v-if="textLeft" class="strudel-obsidian-icon__text">{{ textLeft }}</div>
     <div v-if="icon" ref="iconEl" class="strudel-obsidian-icon__icon" />
     <div v-if="textRight" class="strudel-obsidian-icon__text">{{ textRight }}</div>
-  </div>
+  </button>
 </template>
 
 <script setup lang="ts">
@@ -23,6 +25,7 @@ const props = defineProps<{
   textRight?: string
   withBg?: boolean
   noHover?: boolean
+  label?: string
 }>()
 
 const emit = defineEmits<{
@@ -53,6 +56,9 @@ watch(() => props.icon, updateIcon)
   color: var(--icon-color);
   padding: var(--size-2-1) var(--size-2-2);
   border-radius: var(--radius-s);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 
   &_with-bg {
     background-color: var(--background-secondary);
@@ -61,6 +67,10 @@ watch(() => props.icon, updateIcon)
     cursor: var(--cursor-link);
     color: var(--text-normal);
     background-color: var(--background-modifier-hover);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--interactive-accent);
+    outline-offset: 2px;
   }
   &_no-hover {
     &:hover {

@@ -3,6 +3,19 @@ import { Pattern } from '../core/index.mjs'
 import { connectToDestination, getAudioContext, getWorklet } from '../superdough/index.mjs'
 
 let doughWorklet
+let workletLoadedSounds = new Set()
+
+export function stopSupradoughWorklet() {
+  if (!doughWorklet) return
+  try {
+    doughWorklet.disconnect()
+    doughWorklet.port?.close?.()
+  } catch {
+    // A disconnected worklet requires no further cleanup.
+  }
+  doughWorklet = undefined
+  workletLoadedSounds.clear()
+}
 
 function initDoughWorklet() {
   const ac = getAudioContext()
@@ -25,28 +38,39 @@ Pattern.prototype.supradough = function () {
     hap.value._begin = begin
     hap.value._duration = hap.duration / cps
     !doughWorklet && initDoughWorklet()
+    const targetWorklet = doughWorklet
     const s = (hap.value.bank ? hap.value.bank + '_' : '') + hap.value.s
     const n = hap.value.n ?? 0
     const soundKey = `${s}:${n}`
     if (soundMap.has(s)) {
       hap.value.s = soundKey // dough.mjs is unaware of bank and n (only maps keys to buffers)
     }
-    if (soundMap.has(s) && !loadedSounds.has(soundKey)) {
-      const urls = soundMap.get(s)
-      const url = urls[n % urls.length]
-      console.log(`load ${soundKey} from ${url}`)
-      const loadSample = fetchSample(url)
-      loadedSounds.set(soundKey, loadSample)
-      loadSample.then(({ channels, sampleRate }) =>
-        doughWorklet.port.postMessage({
-          sample: soundKey,
-          channels,
-          sampleRate,
+    if (soundMap.has(s) && !workletLoadedSounds.has(soundKey)) {
+      workletLoadedSounds.add(soundKey)
+      if (!loadedSounds.has(soundKey)) {
+        const urls = soundMap.get(s)
+        const url = urls[n % urls.length]
+        console.log(`load ${soundKey} from ${url}`)
+        loadedSounds.set(soundKey, fetchSample(url))
+      }
+      loadedSounds
+        .get(soundKey)
+        .then(({ channels, sampleRate }) => {
+          if (doughWorklet !== targetWorklet) return
+          targetWorklet.port.postMessage({
+            sample: soundKey,
+            channels,
+            sampleRate,
+          })
         })
-      )
+        .catch((error) => {
+          if (doughWorklet === targetWorklet) workletLoadedSounds.delete(soundKey)
+          loadedSounds.delete(soundKey)
+          console.warn(`Could not load supradough sample ${soundKey}.`, error)
+        })
     }
 
-    doughWorklet.port.postMessage({ spawn: hap.value })
+    targetWorklet.port.postMessage({ spawn: hap.value })
   }, 1)
 }
 

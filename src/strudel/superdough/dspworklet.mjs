@@ -1,6 +1,7 @@
 import { getAudioContext } from './audioContext.mjs'
 
 let worklet
+let workletGeneration = 0
 export async function dspWorklet(ac, code) {
   const name = `dsp-worklet-${Date.now()}`
   const workletCode = `${code}
@@ -50,27 +51,59 @@ registerProcessor('${name}', MyProcessor);
   const stop = () => node.port.postMessage('stop')
   return { node, stop }
 }
-const stop = () => {
-  if (worklet) {
-    worklet?.stop()
-    worklet?.node?.disconnect()
+const disposeWorklet = (target) => {
+  if (!target) return
+  try {
+    target.stop?.()
+  } catch {
+    // A stopped processor requires no further message.
+  }
+  try {
+    target.node?.disconnect?.()
+    target.node?.port?.close?.()
+  } catch {
+    // A disconnected processor requires no further cleanup.
   }
 }
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('message', (e) => {
-    if (e.data === 'strudel-stop') {
-      stop()
-    } else if (e.data?.dough) {
-      worklet?.node.port.postMessage(e.data)
-    }
-  })
+export const stopDspWorklet = () => {
+  workletGeneration += 1
+  disposeWorklet(worklet)
+  worklet = undefined
+}
+
+let dspMessageWindow
+const handleDspMessage = (event) => {
+  if (event.data === 'strudel-stop') {
+    stopDspWorklet()
+  } else if (event.data?.dough) {
+    worklet?.node.port.postMessage(event.data)
+  }
+}
+
+export function installDspMessageListener(targetWindow = globalThis.window) {
+  if (!targetWindow || dspMessageWindow === targetWindow) return
+  disposeDspWorklet()
+  dspMessageWindow = targetWindow
+  dspMessageWindow.addEventListener('message', handleDspMessage)
+}
+
+export function disposeDspWorklet() {
+  dspMessageWindow?.removeEventListener('message', handleDspMessage)
+  dspMessageWindow = undefined
+  stopDspWorklet()
 }
 
 export const dough = async (code) => {
   const ac = getAudioContext()
-  stop()
-  worklet = await dspWorklet(ac, code)
+  stopDspWorklet()
+  const generation = workletGeneration
+  const nextWorklet = await dspWorklet(ac, code)
+  if (generation !== workletGeneration) {
+    disposeWorklet(nextWorklet)
+    return
+  }
+  worklet = nextWorklet
   worklet.node.connect(ac.destination)
 }
 

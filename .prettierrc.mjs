@@ -7,9 +7,7 @@ const config = {
   semi: false,
   singleQuote: true,
   printWidth: 100,
-  importOrder: ['^@/(.*)$', '^[./]'],
-  importOrderSeparation: true,
-  importOrderSortSpecifiers: true,
+  endOfLine: 'auto',
 }
 
 export default config

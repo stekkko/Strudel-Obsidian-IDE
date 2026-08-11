@@ -25,5 +25,9 @@ auto-imports.d.ts
 components.d.ts
 
 build/*
+.release/
 
 .env
+
+# Local build-app research, test vaults, and verification evidence
+.build-app/

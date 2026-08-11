@@ -36,6 +36,11 @@ Pattern.prototype.scope = Pattern.prototype.tscope
 
 const lastFrames = new Map()
 
+export function clearSpectrumFrame(id) {
+  lastFrames.delete(id)
+  delete latestColor[id]
+}
+
 function drawSpectrum(
   analyser,
   { thickness = 3, speed = 1, min = -80, max = 0, ctx = getDrawContext(), id = 1, color } = {}

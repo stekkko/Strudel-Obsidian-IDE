@@ -81,17 +81,34 @@ function getDevice(indexOrName, devices) {
   return IACOutput ?? devices[0]
 }
 
-// send start/stop messages to outputs when repl starts/stops
-if (typeof window !== 'undefined') {
-  window.addEventListener('message', (e) => {
-    if (!WebMidi?.enabled) {
-      return
+let midiMessageWindow
+const handleMidiMessage = (event) => {
+  if (!WebMidi?.enabled) return
+  if (event.data === 'strudel-stop') stopMidiOutputs()
+  // cannot start here, since we have no timing info, see sendStart below
+}
+
+export function stopMidiOutputs() {
+  if (!WebMidi?.enabled) return
+  WebMidi.outputs.forEach((output) => {
+    try {
+      output.sendStop()
+    } catch {
+      // A disconnected MIDI output no longer needs a stop message.
     }
-    if (e.data === 'strudel-stop') {
-      WebMidi.outputs.forEach((output) => output.sendStop())
-    }
-    // cannot start here, since we have no timing info, see sendStart below
   })
+}
+
+export function installMidiMessageListener(targetWindow = globalThis.window) {
+  if (!targetWindow || midiMessageWindow === targetWindow) return
+  disposeMidiMessageListener()
+  midiMessageWindow = targetWindow
+  midiMessageWindow.addEventListener('message', handleMidiMessage)
+}
+
+export function disposeMidiMessageListener() {
+  midiMessageWindow?.removeEventListener('message', handleMidiMessage)
+  midiMessageWindow = undefined
 }
 
 // registry for midi mappings, converting control names to cc messages
@@ -478,6 +495,7 @@ Pattern.prototype.midi = function (midiport, options = {}) {
 }
 
 let listeners = {}
+let listenerDevices = {}
 const refs = {}
 
 /**
@@ -524,5 +542,27 @@ export async function midin(input) {
     refs[input] && (refs[input][cc] = v / 127)
   }
   device.addListener('midimessage', listeners[input])
+  listenerDevices[input] = device
   return cc
+}
+
+export function disposeMidi() {
+  stopMidiOutputs()
+  disposeMidiMessageListener()
+  Object.entries(listeners).forEach(([input, listener]) => {
+    listenerDevices[input]?.removeListener('midimessage', listener)
+  })
+  listeners = {}
+  listenerDevices = {}
+  Object.keys(refs).forEach((input) => delete refs[input])
+  try {
+    WebMidi.removeListener()
+    return Promise.resolve(WebMidi.enabled ? WebMidi.disable() : []).catch((error) => {
+      console.warn('Could not fully disable Strudel WebMIDI.', error)
+      return []
+    })
+  } catch (error) {
+    console.warn('Could not dispose Strudel WebMIDI.', error)
+    return Promise.resolve([])
+  }
 }

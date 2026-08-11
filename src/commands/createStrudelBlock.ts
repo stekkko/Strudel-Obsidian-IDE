@@ -12,7 +12,7 @@ export const createStrudelBlock = (editor: Editor) => {
   const selection = editor.getSelection()
 
   const strudelBlock = `\`\`\`${STRUDEL_CODEBLOCK_KEYWORD}
-
+${selection}
 \`\`\``
 
   if (selection) {

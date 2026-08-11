@@ -6,6 +6,8 @@ This program is free software: you can redistribute it and/or modify it under th
 
 import { Pattern, getTime, State, TimeSpan } from '../core/index.mjs'
 
+const drawSurfaces = new Map()
+
 export const getDrawContext = (id = 'test-canvas', options) => {
   let {
     contextType = '2d',
@@ -16,19 +18,22 @@ export const getDrawContext = (id = 'test-canvas', options) => {
   if (!canvas) {
     canvas = document.createElement('canvas')
     canvas.id = id
-    canvas.width = window.innerWidth * pixelRatio
-    canvas.height = window.innerHeight * pixelRatio
+    const targetWindow = canvas.ownerDocument.defaultView || window
+    canvas.width = targetWindow.innerWidth * pixelRatio
+    canvas.height = targetWindow.innerHeight * pixelRatio
     canvas.style = 'pointer-events:none;width:100%;height:100%;position:fixed;top:0;left:0'
     pixelated && (canvas.style.imageRendering = 'pixelated')
     document.body.prepend(canvas)
     let timeout
-    window.addEventListener('resize', () => {
+    const handleResize = () => {
       timeout && clearTimeout(timeout)
       timeout = setTimeout(() => {
-        canvas.width = window.innerWidth * pixelRatio
-        canvas.height = window.innerHeight * pixelRatio
+        canvas.width = targetWindow.innerWidth * pixelRatio
+        canvas.height = targetWindow.innerHeight * pixelRatio
       }, 200)
-    })
+    }
+    targetWindow.addEventListener('resize', handleResize)
+    drawSurfaces.set(id, { canvas, targetWindow, handleResize, getTimeout: () => timeout })
   }
   return canvas.getContext(contextType, { willReadFrequently: true })
 }
@@ -44,6 +49,9 @@ function stopAllAnimations(replID) {
   Object.keys(animationFrames).forEach(
     (id) => (!replID || id.startsWith(replID)) && stopAnimationFrame(id)
   )
+  Object.keys(memory).forEach((id) => {
+    if (!replID || id.startsWith(replID)) delete memory[id]
+  })
 }
 
 let memory = {}
@@ -79,9 +87,30 @@ Pattern.prototype.draw = function (fn, options) {
 }
 
 export const cleanupDraw = (clearScreen = true, id) => {
-  const ctx = getDrawContext()
-  clearScreen && ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+  if (clearScreen) {
+    const ctx = getDrawContext()
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+  }
   stopAllAnimations(id)
+  if (typeof window !== 'undefined' && window.frame !== undefined) {
+    cancelAnimationFrame(window.frame)
+    delete window.frame
+  }
+}
+
+export const disposeDraw = (id) => {
+  cleanupDraw(false, id)
+  const entries = id
+    ? [[id, drawSurfaces.get(id)]]
+    : Array.from(drawSurfaces.entries())
+  entries.forEach(([surfaceId, surface]) => {
+    if (!surface) return
+    const timeout = surface.getTimeout()
+    timeout && clearTimeout(timeout)
+    surface.targetWindow.removeEventListener('resize', surface.handleResize)
+    surface.canvas.remove()
+    drawSurfaces.delete(surfaceId)
+  })
 }
 
 Pattern.prototype.onPaint = function (painter) {

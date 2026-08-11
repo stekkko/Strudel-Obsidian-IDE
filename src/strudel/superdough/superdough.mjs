@@ -277,17 +277,33 @@ export async function initAudio(options = {}) {
   logger('[superdough] ready')
 }
 let audioReady
+let audioReadyDocument
+let audioReadyListener
 export async function initAudioOnFirstClick(options) {
   if (!audioReady) {
-    audioReady = new Promise((resolve) => {
-      document.addEventListener('click', async function listener() {
-        document.removeEventListener('click', listener)
-        await initAudio(options)
-        resolve()
-      })
+    audioReadyDocument = globalThis.document
+    audioReady = new Promise((resolve, reject) => {
+      audioReadyListener = async () => {
+        disposeAudioOnFirstClickListener(false)
+        try {
+          await initAudio(options)
+          resolve()
+        } catch (error) {
+          audioReady = undefined
+          reject(error)
+        }
+      }
+      audioReadyDocument?.addEventListener('click', audioReadyListener)
     })
   }
   return audioReady
+}
+
+export function disposeAudioOnFirstClickListener(resetPromise = true) {
+  audioReadyDocument?.removeEventListener('click', audioReadyListener)
+  audioReadyDocument = undefined
+  audioReadyListener = undefined
+  if (resetPromise) audioReady = undefined
 }
 
 let controller
@@ -369,6 +385,16 @@ export function getAnalyzerData(type = 'time', id = 1) {
   return analysersData[id]
 }
 
+export function clearAnalyser(id) {
+  try {
+    analysers[id]?.disconnect?.()
+  } catch {
+    // The analyser may already be disconnected.
+  }
+  delete analysers[id]
+  delete analysersData[id]
+}
+
 export function resetGlobalEffects() {
   controller?.reset()
   analysers = {}
@@ -376,6 +402,28 @@ export function resetGlobalEffects() {
 }
 
 let activeSoundSources = new Map()
+let soundGeneration = 0
+
+export function isSoundGenerationCurrent(generation) {
+  return generation === undefined || generation === soundGeneration
+}
+
+export function stopAllSoundSources() {
+  soundGeneration += 1
+  for (const handle of activeSoundSources.values()) {
+    try {
+      handle?.stop?.()
+    } catch {
+      // A source that already ended may throw when stopped again.
+    }
+    try {
+      handle?.node?.disconnect?.()
+    } catch {
+      // A disconnected node requires no further cleanup.
+    }
+  }
+  activeSoundSources.clear()
+}
 //music programs/audio gear usually increments inputs/outputs from 1, we need to subtract 1 from the input because the webaudio API channels start at 0
 
 function mapChannelNumbers(channels) {
@@ -383,6 +431,7 @@ function mapChannelNumbers(channels) {
 }
 
 export const superdough = async (value, t, hapDuration, cps = 0.5, cycle = 0.5) => {
+  const triggerGeneration = soundGeneration
   // new: t is always expected to be the absolute target onset time
   const ac = getAudioContext()
   const audioController = getSuperdoughAudioController()
@@ -555,7 +604,21 @@ export const superdough = async (value, t, hapDuration, cps = 0.5, cycle = 0.5) 
       audioNodes.forEach((n) => n?.disconnect())
       activeSoundSources.delete(chainID)
     }
-    const soundHandle = await onTrigger(t, value, onEnded, cps)
+    const soundHandle = await onTrigger(t, value, onEnded, cps, triggerGeneration)
+
+    if (!isSoundGenerationCurrent(triggerGeneration)) {
+      try {
+        soundHandle?.stop?.()
+      } catch {
+        // A cancelled source may already have ended.
+      }
+      try {
+        soundHandle?.node?.disconnect?.()
+      } catch {
+        // A cancelled source may already be disconnected.
+      }
+      return
+    }
 
     if (soundHandle) {
       sourceNode = soundHandle.node

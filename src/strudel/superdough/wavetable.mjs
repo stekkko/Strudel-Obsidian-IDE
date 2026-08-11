@@ -1,4 +1,4 @@
-import { getAudioContext, registerSound } from './index.mjs'
+import { getAudioContext, isSoundGenerationCurrent, registerSound } from './index.mjs'
 import { getCommonSampleInfo } from './util.mjs'
 import {
   applyFM,
@@ -199,8 +199,16 @@ const _processTables = (json, baseUrl, frameLen, options = {}) => {
 export function registerWaveTable(key, tables, params) {
   registerSound(
     key,
-    (t, hapValue, onended, cps) => {
-      return onTriggerSynth(t, hapValue, onended, tables, cps, params?.frameLen ?? 2048)
+    (t, hapValue, onended, cps, soundGeneration) => {
+      return onTriggerSynth(
+        t,
+        hapValue,
+        onended,
+        tables,
+        cps,
+        params?.frameLen ?? 2048,
+        soundGeneration
+      )
     },
     {
       type: 'wavetable',
@@ -253,7 +261,7 @@ export const tables = async (url, frameLen, json, options = {}) => {
     })
 }
 
-export async function onTriggerSynth(t, value, onended, tables, cps, frameLen) {
+export async function onTriggerSynth(t, value, onended, tables, cps, frameLen, soundGeneration) {
   const { s, n = 0, duration, clip } = value
   const ac = getAudioContext()
   const [attack, decay, sustain, release] = getADSRValues([
@@ -269,6 +277,7 @@ export async function onTriggerSynth(t, value, onended, tables, cps, frameLen) {
   const frequency = getFrequencyFromValue(value)
   const { url, label } = getCommonSampleInfo(value, tables)
   const payload = await getPayload(url, label, frameLen)
+  if (!isSoundGenerationCurrent(soundGeneration)) return
   let holdEnd = t + duration
   if (clip !== undefined) {
     holdEnd = Math.min(t + clip * duration, holdEnd)

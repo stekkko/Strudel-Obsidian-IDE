@@ -43,7 +43,6 @@ function safeEval(str, options = {}) {
     str = `(async ()=>${str})()`
   }
   const body = `"use strict";return (${str})`
-  console.log(strudelScope)
   const scopedKeys = Object.keys(strudelScope)
   const scopedValues = Object.values(strudelScope)
   return Function(...scopedKeys, body)(...scopedValues)
